@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Pip Pose Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* Layout: stage (the hiding spot + 3D Pip) beside a control rail; stacks on phones. Same dark palette as the game. */
+:root{
+  --bg:#0e1411; --panel:#141c18; --line:rgba(255,255,255,.1); --ink:#edf2ec; --dim:#a9b5ab;
+  --scarf:#ff8a3d; --hood:#36a86a; --cover:#3aa0ff;
+  --display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 var(--display)}
+.app{height:100%;display:grid;grid-template-columns:1fr 340px}
+.stage{position:relative;min-height:0;overflow:hidden;cursor:crosshair}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#fx{pointer-events:none}
+.tag{position:absolute;left:max(16px,env(safe-area-inset-left,0px));top:calc(env(safe-area-inset-top,0px) + 12px);font:700 11px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;
+  background:rgba(14,20,17,.8);border:1px solid var(--line);border-radius:8px;padding:7px 9px;pointer-events:none}
+.tag a{pointer-events:auto;color:var(--scarf)}
+#tapResult{position:absolute;right:16px;top:calc(env(safe-area-inset-top,0px) + 12px);font:700 12px/1 var(--mono);padding:7px 9px;border-radius:8px;background:rgba(14,20,17,.8);border:1px solid var(--line)}
+.rail{background:var(--panel);border-left:1px solid var(--line);overflow:auto;padding:18px max(16px,env(safe-area-inset-right,0px)) 24px 16px;display:flex;flex-direction:column;gap:16px}
+h1{font:800 24px/1 var(--display);margin:0}
+h1 em{font-style:normal;color:var(--scarf)}
+h2{font:700 10.5px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin:0 0 8px}
+.grp{display:flex;flex-direction:column;gap:10px}
+label.sl{display:grid;grid-template-columns:1fr auto;gap:2px 8px;font-size:13px;color:var(--dim)}
+label.sl input{grid-column:1/-1;width:100%;accent-color:var(--scarf)}
+label.sl output{font:500 12px var(--mono);color:var(--ink);font-variant-numeric:tabular-nums}
+select{font:500 14px var(--display);background:#1b2520;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;width:100%}
+.toggles{display:flex;flex-wrap:wrap;gap:6px}
+.toggles label{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:5px 10px;font-size:12.5px;cursor:pointer}
+.toggles input{accent-color:var(--scarf)}
+.vis{display:grid;grid-template-columns:78px 1fr 38px;gap:5px 8px;align-items:center;font-size:12.5px}
+.vis .bar{height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}
+.vis .bar i{display:block;height:100%;background:var(--hood)}
+.vis b{font:500 11.5px var(--mono);text-align:right;color:var(--dim);font-variant-numeric:tabular-nums}
+.vis .zero{color:#6c776f}
+button{font:800 14px/1 var(--display);border:0;border-radius:10px;padding:11px 12px;cursor:pointer;color:#1a0f06;background:var(--scarf)}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row button{flex:1 1 120px}
+textarea{width:100%;min-height:110px;background:#0f1613;color:var(--ink);border:1px solid var(--line);border-radius:8px;font:12px/1.4 var(--mono);padding:8px}
+.note{font-size:12px;color:var(--dim);margin:0}
+details summary{cursor:pointer;color:var(--dim);font-size:13px;margin-bottom:8px}
+@media (max-width:760px){
+  .app{grid-template-columns:1fr;grid-template-rows:52vh 1fr}
+  .rail{border-left:0;border-top:1px solid var(--line);padding-left:max(16px,env(safe-area-inset-left,0px))}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="stage" id="stage">
+    <canvas id="bg"></canvas>
+    <canvas id="three"></canvas>
+    <div class="tag">Pose lab · <a href="index.html">back to game</a></div>
+    <div id="tapResult">Tap Pip to test hits</div>
+  </div>
+  <aside class="rail">
+    <h1>Pip <em>Pose Lab</em></h1>
+
+    <div class="grp">
+      <h2>Hiding spot</h2>
+      <select id="spot">
+        <option value="v1">Edge, cover on the right</option>
+        <option value="v-1">Edge, cover on the left</option>
+        <option value="h1">Over a ledge</option>
+      </select>
+      <label class="sl" for="lean">How far he leans out <output id="leanOut"></output><input type="range" id="lean" min="0" max="1.2" step="0.01" value="0.85"></label>
+      <label class="sl" for="size">Size on screen <output id="sizeOut"></output><input type="range" id="size" min="30" max="420" step="1" value="240"></label>
+      <label class="sl" for="offx">Position across the view <output id="offxOut"></output><input type="range" id="offx" min="-0.45" max="0.45" step="0.01" value="0"></label>
+      <div class="toggles">
+        <label><input type="checkbox" id="anim"> Animate like in game</label>
+        <label><input type="checkbox" id="grip" checked> Hand grip</label>
+        <label><input type="checkbox" id="scared"> Scared</label>
+      </div>
+    </div>
+
+    <div class="grp">
+      <h2>See the rig</h2>
+      <div class="toggles">
+        <label><input type="checkbox" id="skel"> Skeleton</label>
+        <label><input type="checkbox" id="cover"> Show cover</label>
+        <label><input type="checkbox" id="xray"> X-ray hidden parts</label>
+      </div>
+    </div>
+
+    <div class="grp">
+      <h2>What shows past the cover</h2>
+      <div class="vis" id="vis"></div>
+    </div>
+
+    <details>
+      <summary>Pose numbers (shared with the game)</summary>
+      <div class="grp" id="adv"></div>
+    </details>
+
+    <div class="grp">
+      <h2>Share your tuning</h2>
+      <div class="row"><button id="copy">Copy pose numbers</button><button class="ghost" id="reset">Reset</button></div>
+      <textarea id="json" readonly aria-label="Pose numbers as JSON"></textarea>
+      <p class="note">Paste these numbers into the chat and they become the game's defaults. Changes also stay in this browser and the game on this device uses them.</p>
+    </div>
+  </aside>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="pip3d.js"></script>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const stage = $('#stage'), bg = $('#bg'), bctx = bg.getContext('2d');
+const P3 = Pip3D.create($('#three'));
+const POSE = Pip3D.POSE;
+const DEFAULTS = JSON.parse(JSON.stringify(POSE));
+try { const saved = JSON.parse(localStorage.getItem('piphunt.pose') || 'null'); if (saved) deepAssign(POSE, saved); } catch (e) {}
+function deepAssign(a, b) { for (const k in b) { if (typeof b[k] === 'object' && a[k]) deepAssign(a[k], b[k]); else if (typeof b[k] === 'number' && k in a) a[k] = b[k]; } }
+function savePose() { try { localStorage.setItem('piphunt.pose', JSON.stringify(POSE)); } catch (e) {} $('#json').value = JSON.stringify(POSE, null, 2); }
+
+let W = 0, H = 0, DPR = 1;
+function resize() {
+  const r = stage.getBoundingClientRect(); W = r.width; H = r.height; DPR = Math.min(2, devicePixelRatio || 1);
+  bg.width = W * DPR; bg.height = H * DPR; bctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  P3.resize(W, H, DPR);
+}
+const ui = {};
+for (const id of ['spot', 'lean', 'size', 'offx', 'anim', 'grip', 'scared', 'skel', 'cover', 'xray']) ui[id] = $('#' + id);
+function spot() { const v = ui.spot.value; return { o: v[0], s: +v.slice(1) }; }
+
+// the room behind the edge, drawn flat
+function drawBackground(X, Y, sp, size) {
+  const g = bctx;
+  g.fillStyle = '#c9c1b3'; g.fillRect(0, 0, W, H);
+  if (sp.o === 'v') {
+    const s = sp.s;
+    // open side: a dim room beyond the doorway
+    const gr = g.createLinearGradient(X, 0, X - s * W, 0); gr.addColorStop(0, '#5b544c'); gr.addColorStop(1, '#8a8174');
+    g.fillStyle = gr; if (s > 0) g.fillRect(0, 0, X, H); else g.fillRect(X, 0, W - X, H);
+    g.fillStyle = 'rgba(0,0,0,.18)'; for (let y = Y + size * 0.6; y < H; y += size * 0.16) g.fillRect(s > 0 ? 0 : X, y, s > 0 ? X : W - X, 2);
+    // cover side: door frame + wall
+    const fw = Math.max(14, size * 0.22);
+    g.fillStyle = '#f2efe8'; if (s > 0) g.fillRect(X, 0, fw, H); else g.fillRect(X - fw, 0, fw, H);
+    g.fillStyle = 'rgba(0,0,0,.12)'; if (s > 0) g.fillRect(X + fw - 3, 0, 3, H); else g.fillRect(X - fw, 0, 3, H);
+  } else {
+    // window above the ledge, wall below
+    const gr = g.createLinearGradient(0, 0, 0, Y); gr.addColorStop(0, '#8fbfe4'); gr.addColorStop(1, '#dbeaf3');
+    g.fillStyle = gr; g.fillRect(0, 0, W, Y);
+    g.fillStyle = '#5f8a5b'; g.beginPath(); g.moveTo(0, Y); for (let x = 0; x <= W; x += 30) g.lineTo(x, Y - size * 0.25 - (Math.sin(x * 0.07) + 1) * size * 0.12); g.lineTo(W, Y); g.fill();
+    const sh = Math.max(10, size * 0.12);
+    g.fillStyle = '#f6f4ef'; g.fillRect(0, Y, W, sh); g.fillStyle = 'rgba(0,0,0,.15)'; g.fillRect(0, Y + sh, W, 4);
+  }
+}
+
+let leanNow = 0, blinkAt = 1.5, duckAt = 3;
+function frame(ts) {
+  requestAnimationFrame(frame);
+  const t = ts / 1000, sp = spot(), size = +ui.size.value;
+  const X = W / 2 + (+ui.offx.value) * W, Y = H * (sp.o === 'v' ? 0.48 : 0.55);
+  let lean = +ui.lean.value;
+  if (ui.anim.checked) {
+    lean = lean * (0.9 + 0.1 * Math.sin(t * 2.3));
+    if (t > duckAt) { const u = (t - duckAt) / 0.8; if (u >= 1) duckAt = t + 3.5 + Math.random() * 3; else lean *= 1 - 0.8 * Math.sin(u * Math.PI); }
+  }
+  leanNow = lean;
+  const blink = ui.anim.checked && t > blinkAt && t < blinkAt + 0.13; if (t > blinkAt + 0.13) blinkAt = t + 2 + Math.random() * 3;
+  drawBackground(X, Y, sp, size);
+  const fD = Math.max(W, H) * 1.1;
+  P3.setDebug({ skeleton: ui.skel.checked, cover: ui.cover.checked, xray: ui.xray.checked });
+  P3.render([{ X, Y, ang: 0, H: size, o: sp.o, s: sp.s, lean, t, blink, scared: ui.scared.checked, grip: ui.grip.checked }], fD);
+  if (Math.floor(ts / 150) !== frame.k) { frame.k = Math.floor(ts / 150); showVis(); }
+  last = { X, Y, size };
+}
+let last = null;
+const LABELS = { hood: 'Hood', head: 'Head', eyes: 'Eyes', scarf: 'Scarf', body: 'Body', armNear: 'Near arm', handNear: 'Near hand', armFar: 'Far arm', handFar: 'Far hand', legs: 'Legs' };
+function showVis() {
+  const v = P3.visibility(), el = $('#vis');
+  let html = '';
+  for (const k of Pip3D.PARTS) {
+    if (!(k in v)) continue;
+    const pc = Math.round(v[k] * 100);
+    html += `<span class="${pc ? '' : 'zero'}">${LABELS[k]}</span><span class="bar"><i style="width:${pc}%"></i></span><b>${pc}%</b>`;
+  }
+  el.innerHTML = html;
+}
+
+// advanced sliders, generated from the pose numbers
+const RANGES = { occGap: [0, 0.4], shadow: [0, 0.8], behindX: [0, 0.6], depth: [-0.5, 0], rootTilt: [0, 0.6], spine: [0, 0.8], chest: [0, 0.8], neck: [0, 0.8], head: [0, 0.8],
+  bodyYaw: [-1, 1.2], headYaw: [-1, 1.2], gripY: [-0.5, 0.3], gripIn: [0, 0.15], farArm: [0, 1.5], sink: [0, 1], rise: [0, 1], faceCam: [0, 1], headRoll: [-0.6, 0.6], bodyLean: [-0.5, 0.8], headPitch: [-0.8, 0.8], gripX: [0, 0.4] };
+const NAMES = { occGap: 'Cover in front of Pip', shadow: 'Gap shadow', behindX: 'Stands behind edge', depth: 'Depth behind', rootTilt: 'Whole-body lean', spine: 'Spine bend', chest: 'Chest bend', neck: 'Neck bend', head: 'Head tilt',
+  bodyYaw: 'Body turn', headYaw: 'Head turn to viewer', gripY: 'Grip height', gripIn: 'Fingers past edge', farArm: 'Far arm raise', faceCam: 'Face the viewer', headRoll: 'Head tilt to the side', sink: 'Starts below ledge', rise: 'Rise at full lean', bodyLean: 'Lean onto ledge', headPitch: 'Head nod', gripX: 'Hands apart' };
+function buildAdvanced() {
+  const sp = spot(), box = $('#adv'); box.innerHTML = '';
+  const add = (obj, key, prefix) => {
+    const [lo, hi] = RANGES[key] || [-1, 1], id = 'adv_' + prefix + key;
+    const l = document.createElement('label'); l.className = 'sl'; l.htmlFor = id;
+    l.innerHTML = `${NAMES[key] || key} <output>${obj[key].toFixed(2)}</output><input type="range" id="${id}" min="${lo}" max="${hi}" step="0.005" value="${obj[key]}">`;
+    const inp = l.querySelector('input'), out = l.querySelector('output');
+    inp.addEventListener('input', () => { obj[key] = +inp.value; out.textContent = obj[key].toFixed(2); savePose(); });
+    box.appendChild(l);
+  };
+  add(POSE, 'occGap', ''); add(POSE, 'shadow', '');
+  const set = POSE[sp.o]; for (const k in set) add(set, k, sp.o);
+}
+function bindOut(id, fmt) { const i = ui[id], o = $('#' + id + 'Out'); const f = () => o.textContent = fmt(+i.value); i.addEventListener('input', f); f(); }
+bindOut('lean', v => v.toFixed(2)); bindOut('size', v => v + ' px'); bindOut('offx', v => (v * 100).toFixed(0) + '%');
+ui.spot.addEventListener('change', buildAdvanced);
+$('#copy').addEventListener('click', async () => {
+  const txt = JSON.stringify(POSE, null, 2); $('#json').value = txt;
+  try { await navigator.clipboard.writeText(txt); $('#copy').textContent = 'Copied'; } catch (e) { $('#json').select(); $('#copy').textContent = 'Select and copy below'; }
+  setTimeout(() => $('#copy').textContent = 'Copy pose numbers', 1600);
+});
+$('#reset').addEventListener('click', () => { deepAssign(POSE, DEFAULTS); savePose(); buildAdvanced(); });
+stage.addEventListener('pointerdown', e => {
+  const r = stage.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  const hit = P3.hitTest(x, y, 6);
+  const el = $('#tapResult'); el.textContent = hit ? 'Hit' : 'Miss'; el.style.color = hit ? 'var(--hood)' : '#ff6b6b';
+});
+window.addEventListener('resize', resize);
+resize(); buildAdvanced(); savePose(); requestAnimationFrame(frame);
+window.__lab = { P3, POSE, ui };
+</script>
+</body>
+</html>
